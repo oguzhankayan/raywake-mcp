@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { RaywakeError, type RaywakeClient, type JsonObject } from './client.js';
+import { errorResult } from './tool-result.js';
 
 const TASKS_EXTENSION = 'io.modelcontextprotocol/tasks';
 const CLIENT_CAPABILITIES_META_KEY = 'io.modelcontextprotocol/clientCapabilities';
@@ -84,6 +85,7 @@ export function installTasks(server: McpServer, client: RaywakeClient): void {
       await mcp.validateToolOutput(tool, result, request.params.name);
       return server.server.projectCallToolResult(result as never, (tool as { outputSchemaJson?: Record<string, unknown> }).outputSchemaJson) as never;
     } catch (error) {
+      if (error instanceof RaywakeError) return errorResult(error) as never;
       return mcp.createToolError(error instanceof Error ? error.message : String(error)) as never;
     }
   });

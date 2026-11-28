@@ -1,11 +1,12 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { RaywakeClient, RaywakeError, type JsonObject } from './client.js';
+import { RaywakeClient, type JsonObject } from './client.js';
 import { PLAYBOOK } from './playbook.js';
 import { skillsExtension } from './skills.js';
 import { quoteWithInputRecovery } from './elicit.js';
 import { installTasks } from './tasks.js';
+import { errorResult } from './tool-result.js';
 import { LIMITS_TEXT, ROOTS_ENV } from './upload.js';
 
 export { RaywakeClient } from './client.js';
@@ -44,8 +45,7 @@ async function result(action: () => Promise<JsonObject>): Promise<{
     const data = await action();
     return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
   } catch (error) {
-    const data = error instanceof RaywakeError ? { error: error.message, ...error.details } : { error: 'Raywake tool failed. Check the inputs and try again.' };
-    return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data, isError: true };
+    return errorResult(error);
   }
 }
 

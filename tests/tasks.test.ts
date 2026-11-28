@@ -45,8 +45,7 @@ function rawClient(transport: ReturnType<typeof InMemoryTransport.createLinkedPa
 const sessions: { close: () => Promise<void> }[] = [];
 // Replicates what serveStdio does for a modern-classified connection:
 // pin the negotiated revision and install the server/discover handler.
-async function connectModern(jobStatus = 'succeeded') {
-  const fetch = mockFetch(jobStatus);
+async function connectModern(jobStatus = 'succeeded', fetch = mockFetch(jobStatus)) {
   const server = createMcpServer(new RaywakeClient({ apiKey: 'dummy', baseUrl: 'https://mock.invalid', fetch }));
   const inner = server.server as never as {
     _supportedProtocolVersions: string[]; _negotiatedProtocolVersion?: string;
@@ -89,6 +88,55 @@ it('answers generate with a CreateTaskResult when the request declares the tasks
   expect(task.lastUpdatedAt).toEqual(expect.any(String));
   expect((task._meta as { raywake: { idempotency_key: string } }).raywake.idempotency_key).toEqual(expect.any(String));
   expect(fetch.mock.calls.filter(([url, init]) => String(url).includes('/generate') && init?.method === 'POST')).toHaveLength(1);
+});
+
+it('carries the recovery key after a task-path submission timeout and reuses it on retry', async () => {
+  const submissions = new Map<string, { job_id: string; status: string }>();
+  let billablePosts = 0;
+  let hangFirst = true;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    const target = String(url);
+    if (target.includes('/quotes')) return response({ quote_id: 'q1', model, price_usd: '1.00', expires_at: new Date(Date.now() + 60_000).toISOString() });
+    if (target.includes('/generate') && init?.method === 'POST') {
+      const key = String((init.headers as Record<string, unknown>)['Idempotency-Key']);
+      const existing = submissions.get(key);
+      if (existing) return response(existing);
+      billablePosts += 1;
+      const job = { job_id: 'j1', status: 'queued' };
+      submissions.set(key, job);
+      if (hangFirst) {
+        hangFirst = false;
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        });
+      }
+      return response(job);
+    }
+    return response({}, { status: 404 });
+  });
+  const { raw } = await connectModern('succeeded', fetch);
+  await raw.request('tools/call', { name: 'quote', arguments: { model, input } }, withTasks);
+  vi.useFakeTimers();
+  const pending = raw.request('tools/call', { name: 'generate', arguments: { model, input, quote_id: 'q1' } }, withTasks);
+  await vi.advanceTimersByTimeAsync(15_000);
+  const first = await pending;
+  vi.useRealTimers();
+  expect(first.error).toBeUndefined();
+  expect(first.result?.isError).toBe(true);
+  const structured = first.result?.structuredContent as Record<string, unknown>;
+  expect(structured).toMatchObject({
+    error: 'Raywake request interrupted or unavailable. For generation, the outcome may be unknown; retry only with the same idempotency_key.',
+    idempotency_key: expect.any(String),
+    instruction: 'If submission may have reached Raywake, retry generate with this same key, model, input and quote_id. Never use a new key to recover a lost response.',
+  });
+  const key = String(structured.idempotency_key);
+  const retry = await raw.request('tools/call', { name: 'generate', arguments: { model, input, quote_id: 'q1', idempotency_key: key } }, withTasks);
+  expect(retry.result).toMatchObject({ resultType: 'task', taskId: 'j1', status: 'working' });
+  const posts = fetch.mock.calls.filter(([url, init]) => String(url).includes('/generate') && init?.method === 'POST');
+  const keys = posts.map(([, init]) => (init?.headers as Record<string, string>)['Idempotency-Key']);
+  expect(posts).toHaveLength(2);
+  expect([...new Set(keys)]).toEqual([key]);
+  expect(billablePosts).toBe(1);
 });
 
 it('answers generate with a blocking result when the request lacks the tasks extension', async () => {
