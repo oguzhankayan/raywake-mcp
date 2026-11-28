@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { RaywakeClient, RaywakeError, type JsonObject } from './client.js';
 import { PLAYBOOK } from './playbook.js';
 import { skillsExtension } from './skills.js';
+import { installTasks } from './tasks.js';
 import { LIMITS_TEXT, ROOTS_ENV } from './upload.js';
 
 export { RaywakeClient } from './client.js';
@@ -77,5 +78,6 @@ export function createMcpServer(client: RaywakeClient): McpServer {
     description: 'Free. Read the short Raywake workflow: search, schema, free quote, user price approval, paid generate, free job polling. Explains USD prices and how to use local files as inputs.',
     inputSchema: z.object({}), annotations: { ...read, openWorldHint: false },
   }, () => result(async () => ({ guide: PLAYBOOK })));
+  installTasks(server, client);
   return server;
 }

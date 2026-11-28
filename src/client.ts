@@ -248,6 +248,19 @@ export class RaywakeClient {
   }
 
   async generate(model: string, input: JsonObject, quoteId: string, suppliedKey?: string, signal?: AbortSignal) {
+    const deadline = Date.now() + 45_000;
+    try {
+      const { job, key } = await this.startGeneration(model, input, quoteId, suppliedKey, deadline, signal);
+      return { ...await this.waitForJob(job, deadline, signal), idempotency_key: key };
+    } catch (error) {
+      const key = suppliedKey ?? this.attempts.get(fingerprint({ model, input, quote_id: quoteId }));
+      const known = error instanceof RaywakeError ? error : new RaywakeError('Generation interrupted.');
+      throw new RaywakeError(known.message, { ...known.details, ...(key ? { idempotency_key: key } : {}),
+        instruction: 'If submission may have reached Raywake, retry generate with this same key, model, input and quote_id. Never use a new key to recover a lost response.' });
+    }
+  }
+
+  async startGeneration(model: string, input: JsonObject, quoteId: string, suppliedKey?: string, deadline = Date.now() + 45_000, signal?: AbortSignal) {
     const identity = fingerprint({ model, input });
     const attempt = fingerprint({ model, input, quote_id: quoteId });
     const existingKey = this.attempts.get(attempt);
@@ -261,18 +274,11 @@ export class RaywakeClient {
     }
     this.attempts.set(attempt, key);
     this.keys.set(key, attempt);
-    const deadline = Date.now() + 45_000;
-    try {
-      const job = jobView(object(await this.request('/v1/generate', {
-        body: { model, input, quote_id: quoteId }, key, signal,
-        timeoutMs: Math.min(15_000, deadline - Date.now()),
-      })));
-      return { ...await this.waitForJob(job, deadline, signal), idempotency_key: key };
-    } catch (error) {
-      const known = error instanceof RaywakeError ? error : new RaywakeError('Generation interrupted.');
-      throw new RaywakeError(known.message, { ...known.details, idempotency_key: key,
-        instruction: 'If submission may have reached Raywake, retry generate with this same key, model, input and quote_id. Never use a new key to recover a lost response.' });
-    }
+    const job = jobView(object(await this.request('/v1/generate', {
+      body: { model, input, quote_id: quoteId }, key, signal,
+      timeoutMs: Math.min(15_000, deadline - Date.now()),
+    })));
+    return { job, key };
   }
 
   private async waitForJob(initial: JsonObject, deadline: number, signal?: AbortSignal): Promise<JsonObject> {
