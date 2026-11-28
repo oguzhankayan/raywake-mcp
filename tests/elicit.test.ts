@@ -34,6 +34,7 @@ function mockFetch() {
       if (!failed) { failed = true; return response({ detail: 'missing field' }, { status: 400 }); }
       return response({ quote_id: 'q1', model: 'm', price_usd: '1.00', expires_at: new Date(Date.now() + 60_000).toISOString() });
     }
+    if (target.includes('/v1/generate') && init?.method === 'POST') return response({ job_id: 'j1', status: 'succeeded' });
     return response({}, { status: 404 });
   });
 }
@@ -121,6 +122,25 @@ it('retries the quote with merged input when the user accepts', async () => {
   const calls = quoteCalls(fetch);
   expect(calls).toHaveLength(2);
   expect(JSON.parse(String(calls[1][1]?.body))).toMatchObject({ input: { prompt: 'x', mode: 'hq' } });
+});
+
+it('returns the merged input with an elicited quote and passes it exactly to generate', async () => {
+  const { raw, fetch } = await connectModern();
+  const first = await callQuote(raw, { model: 'm', input }, withElicit);
+  expect(first.result?.resultType).toBe('input_required');
+  const retry = await callQuote(raw, { model: 'm', input }, withElicit, {
+    inputResponses: { 'raywake-inputs': { action: 'accept', content: { mode: 'hq' } } },
+  });
+  const quoted = retry.result?.structuredContent as Record<string, unknown>;
+  expect(quoted).toMatchObject({ quote_id: 'q1', input: { prompt: 'x', mode: 'hq' } });
+  expect(quoted.instruction).toBe('Show this USD price and expiry to the user and obtain approval before calling generate. For usage-settled jobs this is the maximum reservation; unused balance is returned. This quote was priced for the exact input returned here as "input"; call generate with exactly this input and this quote_id.');
+  const generated = await raw.request('tools/call', { name: 'generate', arguments: { model: 'm', input: quoted.input, quote_id: 'q1' } }, withElicit);
+  expect(generated.error).toBeUndefined();
+  expect(generated.result?.isError).toBeUndefined();
+  expect(generated.result?.structuredContent).toMatchObject({ job_id: 'j1', status: 'succeeded', idempotency_key: expect.any(String) });
+  const posts = fetch.mock.calls.filter(([url, init]) => String(url).includes('/v1/generate') && init?.method === 'POST');
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ model: 'm', input: { prompt: 'x', mode: 'hq' }, quote_id: 'q1' });
 });
 
 it('keeps the original input fields the form did not ask for', async () => {

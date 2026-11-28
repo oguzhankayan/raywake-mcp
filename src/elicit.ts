@@ -120,7 +120,9 @@ export async function quoteWithInputRecovery(server: McpServer, client: RaywakeC
         if (value !== undefined && validValue(field, value)) merged[field.name] = value;
       }
       const data = await client.quote(args.model, merged);
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
+      const quoted = { ...data, input: merged,
+        instruction: `${data.instruction} This quote was priced for the exact input returned here as "input"; call generate with exactly this input and this quote_id.` };
+      return { content: [{ type: 'text', text: JSON.stringify(quoted, null, 2) }], structuredContent: quoted };
     } catch (error) {
       return errorResult(failure(error));
     }
