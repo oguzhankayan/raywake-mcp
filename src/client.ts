@@ -247,11 +247,11 @@ export class RaywakeClient {
       instruction: 'Show this USD price and expiry to the user and obtain approval before calling generate. For usage-settled jobs this is the maximum reservation; unused balance is returned.' };
   }
 
-  async generate(model: string, input: JsonObject, quoteId: string, suppliedKey?: string, signal?: AbortSignal) {
+  async generate(model: string, input: JsonObject, quoteId: string, suppliedKey?: string, signal?: AbortSignal, onProgress?: (status: string) => void) {
     const deadline = Date.now() + 45_000;
     try {
       const { job, key } = await this.startGeneration(model, input, quoteId, suppliedKey, deadline, signal);
-      return { ...await this.waitForJob(job, deadline, signal), idempotency_key: key };
+      return { ...await this.waitForJob(job, deadline, signal, onProgress), idempotency_key: key };
     } catch (error) {
       const key = suppliedKey ?? this.attempts.get(fingerprint({ model, input, quote_id: quoteId }));
       const known = error instanceof RaywakeError ? error : new RaywakeError('Generation interrupted.');
@@ -281,9 +281,10 @@ export class RaywakeClient {
     return { job, key };
   }
 
-  private async waitForJob(initial: JsonObject, deadline: number, signal?: AbortSignal): Promise<JsonObject> {
+  private async waitForJob(initial: JsonObject, deadline: number, signal?: AbortSignal, onProgress?: (status: string) => void): Promise<JsonObject> {
     let job = initial;
     while (!TERMINAL_STATUSES.has(String(job.status)) && Date.now() < deadline && !signal?.aborted) {
+      onProgress?.(String(job.status));
       const remaining = deadline - Date.now();
       if (remaining <= 1000) break;
       try {
@@ -302,12 +303,12 @@ export class RaywakeClient {
     } : {}) };
   }
 
-  async getJob(jobId: string, waitSeconds = 0, signal?: AbortSignal) {
+  async getJob(jobId: string, waitSeconds = 0, signal?: AbortSignal, onProgress?: (status: string) => void) {
     const deadline = Date.now() + Math.min(45, Math.max(0, waitSeconds)) * 1000;
     const job = jobView(object(await this.request(`/v1/jobs/${encodeURIComponent(jobId)}`, {
       signal, timeoutMs: waitSeconds > 0 ? Math.max(1, Math.min(15_000, deadline - Date.now())) : 15_000,
     })));
-    return this.waitForJob(job, deadline, signal);
+    return this.waitForJob(job, deadline, signal, onProgress);
   }
 
   async listJobs(params: { limit?: number; offset?: number; status?: string }) {
