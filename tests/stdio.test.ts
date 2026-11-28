@@ -43,6 +43,7 @@ it('serves server/discover and per-request tools to a v2 client over real stdio'
     await client.connect(transport);
     const discover = client.getDiscoverResult();
     expect(discover).toMatchObject({ supportedVersions: expect.arrayContaining(['2026-07-28']), capabilities: { tools: {} } });
+    expect(discover?.capabilities).toMatchObject({ extensions: { 'io.modelcontextprotocol/tasks': {} } });
     expect(discover?.instructions).toContain('explicit approval');
     const { tools } = await client.listTools();
     expect(tools).toHaveLength(11);
