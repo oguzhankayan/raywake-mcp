@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { RaywakeClient, RaywakeError, type JsonObject } from './client.js';
 import { PLAYBOOK } from './playbook.js';
+import { skillsExtension } from './skills.js';
 import { LIMITS_TEXT, ROOTS_ENV } from './upload.js';
 
 export { RaywakeClient } from './client.js';
@@ -26,6 +27,7 @@ async function result(action: () => Promise<JsonObject>): Promise<{
 
 export function createMcpServer(client: RaywakeClient): McpServer {
   const server = new McpServer({ name: 'raywake-mcp', version }, { instructions: PLAYBOOK });
+  skillsExtension.attach(server);
   server.registerTool('search_models', {
     description: 'Free. Search Raywake AI models; returns indicative starting prices in USD. Use get_model before quote. Modality filters category/tags locally before pagination.',
     inputSchema: z.object({ query: z.string().max(100).optional(), category: z.string().max(100).optional(),
