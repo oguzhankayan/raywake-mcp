@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { RaywakeClient, RaywakeError, type JsonObject } from './client.js';
 import { PLAYBOOK } from './playbook.js';
 import { skillsExtension } from './skills.js';
+import { quoteWithInputRecovery } from './elicit.js';
 import { installTasks } from './tasks.js';
 import { LIMITS_TEXT, ROOTS_ENV } from './upload.js';
 
@@ -45,7 +46,7 @@ export function createMcpServer(client: RaywakeClient): McpServer {
   server.registerTool('quote', {
     description: 'Free. Get a time-limited USD price for exact model+input without spending balance. Show the price, expiry and any usage-based maximum reservation to the user and obtain approval before generate. If it expires first, quote the same model and input again and show the new USD price before generating.',
     inputSchema: z.object({ model, input }), annotations: { ...read, readOnlyHint: false, idempotentHint: false },
-  }, args => result(() => client.quote(args.model, args.input)));
+  }, (args, ctx) => quoteWithInputRecovery(server, client, args, ctx) as never);
   server.registerTool('generate', {
     description: 'PAID: the only tool that spends the user\'s Raywake balance. Call ONLY after the user approves the quoted USD price, with quote_id from quote for exactly the same model+input. Waits up to 45 seconds. Save the returned idempotency_key even on errors; reuse it with the exact request to recover a lost response. Continue existing jobs with free get_job, never a new generation.',
     inputSchema: z.object({ model, input, quote_id: id,

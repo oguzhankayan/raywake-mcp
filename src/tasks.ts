@@ -80,8 +80,8 @@ export function installTasks(server: McpServer, client: RaywakeClient): void {
         };
       }
       const result = await mcp.executeToolHandler(tool, args, ctx);
-      await mcp.validateToolOutput(tool, result, request.params.name);
       if ((result as { resultType?: string }).resultType === 'input_required') return result as never;
+      await mcp.validateToolOutput(tool, result, request.params.name);
       return server.server.projectCallToolResult(result as never, (tool as { outputSchemaJson?: Record<string, unknown> }).outputSchemaJson) as never;
     } catch (error) {
       return mcp.createToolError(error instanceof Error ? error.message : String(error)) as never;
