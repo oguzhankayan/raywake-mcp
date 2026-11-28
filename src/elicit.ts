@@ -31,7 +31,7 @@ function inputSchemaOf(model: JsonObject): JsonObject | undefined {
   return input && typeof input === 'object' && !Array.isArray(input) ? input as JsonObject : undefined;
 }
 
-type Field = { name: string; property: JsonObject; reason: 'missing' | 'invalid_enum' };
+type Field = { name: string; property: JsonObject };
 
 // The quote-invalid fields a form can ask for: required inputs that are absent,
 // or enum inputs whose value is not in the schema's enum. Objects and arrays
@@ -43,13 +43,13 @@ function deficientFields(schema: JsonObject, input: JsonObject): Field[] | undef
   const fields: Field[] = [];
   for (const name of required) {
     if (input[name] !== undefined || !(properties[name] as JsonObject | undefined)) continue;
-    fields.push({ name, property: properties[name] as JsonObject, reason: 'missing' });
+    fields.push({ name, property: properties[name] as JsonObject });
   }
   for (const [name, property] of Object.entries(properties)) {
     if (input[name] === undefined) continue;
     const prop = property as JsonObject;
     if (Array.isArray(prop.enum) && !prop.enum.includes(input[name])) {
-      fields.push({ name, property: prop, reason: 'invalid_enum' });
+      fields.push({ name, property: prop });
     }
   }
   if (fields.length === 0) return undefined;

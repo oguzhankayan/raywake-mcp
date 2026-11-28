@@ -1,6 +1,6 @@
 {
   "name": "@raywake/mcp",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "500+ AI image, video and audio models in Claude, ChatGPT, Cursor and any MCP client.",
   "type": "module",
   "bin": {
