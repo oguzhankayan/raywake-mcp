@@ -10,5 +10,14 @@
   "homepage": "https://raywake.si/docs/mcp",
   "repository": "https://github.com/oguzhankayan/raywake-mcp",
   "license": "MIT",
-  "keywords": ["image generation", "video generation", "text to speech", "music", "3d", "mcp"]
+  "keywords": [
+    "image generation",
+    "video generation",
+    "text to speech",
+    "music",
+    "3d",
+    "mcp"
+  ],
+  "icon": ".claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://raywake.si/privacy"
 }
