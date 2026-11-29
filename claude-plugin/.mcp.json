@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "raywake": {
+      "type": "http",
+      "url": "https://mcp.raywake.com/v1"
+    }
+  }
+}

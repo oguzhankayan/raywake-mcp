@@ -1,0 +1,14 @@
+{
+  "name": "raywake",
+  "version": "1.0.0",
+  "description": "Create images, video, audio and 3D with 500+ AI models. Quote in USD first, generate after you approve.",
+  "author": {
+    "name": "Raywake",
+    "email": "hello@raywake.com",
+    "url": "https://raywake.si"
+  },
+  "homepage": "https://raywake.si/docs/mcp",
+  "repository": "https://github.com/oguzhankayan/raywake-mcp",
+  "license": "MIT",
+  "keywords": ["image generation", "video generation", "text to speech", "music", "3d", "mcp"]
+}
