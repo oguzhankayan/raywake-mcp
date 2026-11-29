@@ -123,6 +123,14 @@ OAuth connections set a per-generation spending limit at sign-in and expire afte
 
 `search_models` maps `query` to the API's `search`, and `page` to `limit`/`offset`. Because the API has no modality parameter, modality matches category/tags locally before pagination. Some models may match multiple modalities. `get_model` preserves the gateway's `openapi` schema and derives a starting price from its retail price guide when necessary. Starting prices are per the returned unit, such as image or second; they are not a quote for a complete run. An unavailable starting price is returned as `null`.
 
+## Tasks, skills and input forms
+
+This server speaks MCP protocol revision 2026-07-28 alongside every earlier revision on the same connection; clients negotiate automatically and older clients see no change.
+
+- **Tasks**: on 2026-07-28 connections whose client declares the tasks extension — Claude Code v2.1.304 or later — `generate` answers with a task you can poll instead of blocking for up to 45 seconds. The job is created exactly once, exactly as before; the task id is the job id. Cancelling a task is a cooperative acknowledgement only: the job keeps running on Raywake, may still finish, and is billed as quoted. Clients without the extension keep today's blocking behaviour unchanged.
+- **Skills**: hosts that support the skills extension — Claude Code v2.1.331 or later — receive three bundled skills: `raywake-create` (the end-to-end workflow), `raywake-model-picker` (choosing a model for a job) and `raywake-inputs` (uploading and reusing files). Hosts without skills get the same guidance through the server instructions and `get_playbook`.
+- **Input forms**: when a quote fails because a required input is missing or a value is invalid, clients with form elicitation are asked for just those fields — a form built from the model's own schema — and the quote is retried with the answers. The server never asks for secrets, payment details or spending approval; price approval always stays in the chat.
+
 ## Example prompts
 
 - "Find image models for product photography and compare their starting prices in USD."

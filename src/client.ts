@@ -247,37 +247,52 @@ export class RaywakeClient {
       instruction: 'Show this USD price and expiry to the user and obtain approval before calling generate. For usage-settled jobs this is the maximum reservation; unused balance is returned.' };
   }
 
-  async generate(model: string, input: JsonObject, quoteId: string, suppliedKey?: string, signal?: AbortSignal) {
-    const identity = fingerprint({ model, input });
-    const attempt = fingerprint({ model, input, quote_id: quoteId });
-    const existingKey = this.attempts.get(attempt);
-    const key = suppliedKey ?? existingKey ?? randomUUID();
-    const quote = this.quotes.get(quoteId);
-    if (quote && quote.fingerprint !== identity) throw new RaywakeError('Quote does not match this model and input. Call quote again and get approval for the new USD price.');
-    if (!quote && !suppliedKey) throw new RaywakeError('Call quote for this exact model and input first. A saved idempotency_key is required to recover an earlier attempt after restarting.');
-    if (quote && quote.expires <= Date.now() && !existingKey && !suppliedKey) throw new RaywakeError('Quote expired. Call quote again and get approval for the new USD price.');
-    if ((existingKey && existingKey !== key) || (this.keys.has(key) && this.keys.get(key) !== attempt)) {
-      throw new RaywakeError('Idempotency conflict. Reuse the original key, model, input and quote_id.');
-    }
-    this.attempts.set(attempt, key);
-    this.keys.set(key, attempt);
+  private generationError(error: unknown, model: string, input: JsonObject, quoteId: string, suppliedKey?: string): RaywakeError {
+    const key = suppliedKey ?? this.attempts.get(fingerprint({ model, input, quote_id: quoteId }));
+    const known = error instanceof RaywakeError ? error : new RaywakeError('Generation interrupted.');
+    return new RaywakeError(known.message, { ...known.details, ...(key ? { idempotency_key: key } : {}),
+      instruction: 'If submission may have reached Raywake, retry generate with this same key, model, input and quote_id. Never use a new key to recover a lost response.' });
+  }
+
+  async generate(model: string, input: JsonObject, quoteId: string, suppliedKey?: string, signal?: AbortSignal, onProgress?: (status: string) => void) {
     const deadline = Date.now() + 45_000;
+    const { job, key } = await this.startGeneration(model, input, quoteId, suppliedKey, deadline, signal);
     try {
+      return { ...await this.waitForJob(job, deadline, signal, onProgress), idempotency_key: key };
+    } catch (error) {
+      throw this.generationError(error, model, input, quoteId, key);
+    }
+  }
+
+  async startGeneration(model: string, input: JsonObject, quoteId: string, suppliedKey?: string, deadline = Date.now() + 45_000, signal?: AbortSignal) {
+    try {
+      const identity = fingerprint({ model, input });
+      const attempt = fingerprint({ model, input, quote_id: quoteId });
+      const existingKey = this.attempts.get(attempt);
+      const key = suppliedKey ?? existingKey ?? randomUUID();
+      const quote = this.quotes.get(quoteId);
+      if (quote && quote.fingerprint !== identity) throw new RaywakeError('Quote does not match this model and input. Call quote again and get approval for the new USD price.');
+      if (!quote && !suppliedKey) throw new RaywakeError('Call quote for this exact model and input first. A saved idempotency_key is required to recover an earlier attempt after restarting.');
+      if (quote && quote.expires <= Date.now() && !existingKey && !suppliedKey) throw new RaywakeError('Quote expired. Call quote again and get approval for the new USD price.');
+      if ((existingKey && existingKey !== key) || (this.keys.has(key) && this.keys.get(key) !== attempt)) {
+        throw new RaywakeError('Idempotency conflict. Reuse the original key, model, input and quote_id.');
+      }
+      this.attempts.set(attempt, key);
+      this.keys.set(key, attempt);
       const job = jobView(object(await this.request('/v1/generate', {
         body: { model, input, quote_id: quoteId }, key, signal,
         timeoutMs: Math.min(15_000, deadline - Date.now()),
       })));
-      return { ...await this.waitForJob(job, deadline, signal), idempotency_key: key };
+      return { job, key };
     } catch (error) {
-      const known = error instanceof RaywakeError ? error : new RaywakeError('Generation interrupted.');
-      throw new RaywakeError(known.message, { ...known.details, idempotency_key: key,
-        instruction: 'If submission may have reached Raywake, retry generate with this same key, model, input and quote_id. Never use a new key to recover a lost response.' });
+      throw this.generationError(error, model, input, quoteId, suppliedKey);
     }
   }
 
-  private async waitForJob(initial: JsonObject, deadline: number, signal?: AbortSignal): Promise<JsonObject> {
+  private async waitForJob(initial: JsonObject, deadline: number, signal?: AbortSignal, onProgress?: (status: string) => void): Promise<JsonObject> {
     let job = initial;
     while (!TERMINAL_STATUSES.has(String(job.status)) && Date.now() < deadline && !signal?.aborted) {
+      onProgress?.(String(job.status));
       const remaining = deadline - Date.now();
       if (remaining <= 1000) break;
       try {
@@ -296,12 +311,12 @@ export class RaywakeClient {
     } : {}) };
   }
 
-  async getJob(jobId: string, waitSeconds = 0, signal?: AbortSignal) {
+  async getJob(jobId: string, waitSeconds = 0, signal?: AbortSignal, onProgress?: (status: string) => void) {
     const deadline = Date.now() + Math.min(45, Math.max(0, waitSeconds)) * 1000;
     const job = jobView(object(await this.request(`/v1/jobs/${encodeURIComponent(jobId)}`, {
       signal, timeoutMs: waitSeconds > 0 ? Math.max(1, Math.min(15_000, deadline - Date.now())) : 15_000,
     })));
-    return this.waitForJob(job, deadline, signal);
+    return this.waitForJob(job, deadline, signal, onProgress);
   }
 
   async listJobs(params: { limit?: number; offset?: number; status?: string }) {

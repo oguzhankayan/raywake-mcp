@@ -1,6 +1,6 @@
 {
   "name": "@raywake/mcp",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "500+ AI image, video and audio models in Claude, ChatGPT, Cursor and any MCP client.",
   "type": "module",
   "bin": {
@@ -19,7 +19,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "skills"
   ],
   "engines": {
     "node": ">=20"
@@ -44,16 +45,19 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc && node scripts/make-executable.mjs",
+    "build": "node scripts/build-skills.mjs && tsc && node scripts/make-executable.mjs",
     "test": "npm run build && vitest run",
     "smoke": "node scripts/smoke.mjs",
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "zod": "^3.25.76"
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/codemod": "^2.4.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^22.0.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"

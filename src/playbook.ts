@@ -1,6 +1,6 @@
 import { LIMITS_TEXT } from './upload.js';
 
-export const PLAYBOOK = `All tools are free except generate, which can spend the user's Raywake USD balance.
+export const PLAYBOOK = `Raywake is a paid AI media generation API: one catalog of image, video, audio, music and 3D models behind a single USD wallet. Every tool here is free except generate; generate is the only tool that spends the user's balance. The workflow is always the same: quote first, show the user the exact USD price and expiry, the user approves in chat, then generate with that quote_id. Everything else — search, schemas, quotes, job polling, uploads — costs nothing.
 1. search_models (and list_categories) to find a model.
 2. get_model to read its exact input schema and indicative starting price. Never invent fields, values or model IDs. Preserve the schema's required fields and types.
 3. quote with the chosen model and complete input. Quotes are free and expire.
